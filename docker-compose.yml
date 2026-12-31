@@ -1,0 +1,16 @@
+# Optional: run Postgres in Docker instead of the embedded dev database.
+#   docker compose up -d db
+# then: npm run dev:server  and  npm run dev:client
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: synth
+      POSTGRES_PASSWORD: synth
+      POSTGRES_DB: synth
+    ports:
+      - "54320:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

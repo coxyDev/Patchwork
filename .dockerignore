@@ -1,0 +1,10 @@
+**/node_modules
+**/dist
+**/.pgdata
+**/*.log
+.git
+.env
+**/.env
+infra
+README.md
+docker-compose.yml
