@@ -36,9 +36,9 @@ Open http://localhost:5173, press **Audio off** (browsers require a click before
 - **Unplug:** right-click a jack, or click a cable and press `Delete` (double-click a cable also removes it).
 - **Knobs:** drag vertically, `Shift` for fine control, double-click to reset, mouse wheel and arrow keys also work.
 - **Accounts:** `Sign in` in the top bar (Google, or an email code or password; see *Authentication*). Anyone can build and play; saving needs an account. Click `Save` while signed out and you are asked to sign in, then the save completes by itself, even though sign-in takes you to another page and back.
-- **Save / open:** `Save` (`Ctrl+S`) writes to PostgreSQL. `Library` lists your own patches and four read-only factory presets. Your patches are private to you.
+- **Save / open:** `Save` (`Ctrl+S`) writes to PostgreSQL. `Library` lists your own patches and the eleven read-only factory presets. Your patches are private to you.
 
-![The patch library listing two saved patches and four factory presets](docs/images/library.png)
+![The patch library listing two saved patches and the factory presets](docs/images/library.png)
 
 Patches can also carry modulation, not just notes. This one sweeps the filter with an LFO:
 
@@ -55,14 +55,23 @@ Like a hardware modular, every cable carries a plain signal; the colours are jus
 
 ### Modules
 
+![The Euclid Groove preset: a clock driving a Euclid rhythm generator, a kick, a step sequencer and a plucked string, with the searchable module palette on the left](docs/images/editor-euclid-groove.png)
+
+There are 45 modules. Every one is original (named for what it does, not copied from a commercial design), and every cable is the same kind of plain signal, so anything can patch into anything. That is where the odd patches come from: try a chaos signal into a sample & hold into a quantizer, or an audio signal into a clock input.
+
 | Category | Modules |
 | --- | --- |
-| Controllers | Keyboard (mono, glide), 8-step Sequencer |
-| Sources | Oscillator (sine/tri/saw/square, FM input), Noise (white/pink) |
-| Modulators | LFO, ADSR (AudioWorklet) |
-| Processors | Filter (LP/HP/BP/Notch, CV cutoff), VCA, 4-ch Mixer, Attenuverter |
-| Effects | Delay (feedback + tone), Reverb, Distortion |
+| Controllers | Keyboard (mono, glide), Sequencer (own tempo), **Step Seq** (follows a patched clock, per-step chance), **Knob CV**, **Gate Switch** |
+| Sources | Oscillator (sine/tri/saw/square, FM input), Noise (white/pink), **FM Op** (two-operator FM), **Pluck** (Karplus-Strong string), **Kick** (drum voice), **Swarm** (seven detuned oscillators) |
+| Modulators | LFO, ADSR (AudioWorklet), **Function** (rise/fall, curve, cycles as an LFO, end-of-cycle gates), **Wander** (random, smooth and stepped), **Chaos** (Lorenz attractor), **Follower** (audio to CV) |
+| Logic & Timing | **Clock** (with ÷2 ÷4 ÷8), **Divider** (four independent divisions), **Euclid** (Euclidean rhythms), **Logic** (AND/OR/XOR/NOT), **Chance** (random gate router), **Compare** (signal to gate) |
+| Processors | Filter (LP/HP/BP/Notch, CV cutoff), VCA, 4-ch Mixer, Attenuverter, **Slew**, **Sample & Hold**, **Quantizer** (13 scales), **Low-Pass Gate**, **Wavefolder**, **Bit Crusher**, **Ring Mod**, **Crossfader**, **Vowel** (formant filter) |
+| Effects | Delay (feedback + tone), Reverb, Distortion, **Chorus/Flanger**, **Phaser**, **Freq Shift** (Hilbert single-sideband), **Grains** (granular, with freeze) |
 | Utility | Scope, Output (with a safety limiter) |
+
+The palette has a search box that matches names and descriptions ("random", "fold", "drum"), and its groups fold away.
+
+Factory presets that show the newer modules off: **Euclid Groove**, **Chaos Melody**, **Robot Choir**, **Generative Bells**, **Fold & Crush Bass**, **Grain Cloud** and **Polyrhythm Machine**. Open one from the Library, press the power button, and then start pulling cables out.
 
 ## Project layout
 
@@ -79,13 +88,15 @@ The **module catalog** (`shared/src/catalog.ts`) is the single source of truth f
 
 ### Audio engine
 
-`client/src/audio/engine.ts` mirrors the patch document into live Web Audio nodes. `sync(patch)` is diff-based: it adds/removes modules and cables and updates changed params, so the React store stays the only source of truth. Each module is a small factory in `audio/modules.ts` returning `{ inputs, outputs, setParam, dispose }`. CV inputs are `AudioParam`s (or gain nodes feeding them), so modulation runs at audio rate. The envelope generator is an AudioWorklet in `client/public/worklets/processors.js`; the sequencer schedules notes ahead on the audio clock.
+`client/src/audio/engine.ts` mirrors the patch document into live Web Audio nodes. `sync(patch)` is diff-based: it adds/removes modules and cables and updates changed params, so the React store stays the only source of truth. Each module is a small factory returning `{ inputs, outputs, setParam, dispose }`. The first fifteen are in `audio/modules.ts` and build Web Audio nodes directly: CV inputs are `AudioParam`s (or gain nodes feeding them), so modulation runs at audio rate, and the sequencer schedules notes ahead on the audio clock.
+
+The rest (`audio/extraModules.ts`) are **AudioWorklet processors** in `client/public/worklets/`, one file per family (`logic.js`, `mod.js`, `voices.js`, `fx.js`, plus the ADSR in `processors.js`). Anything that needs per-sample logic, such as counting clock pulses, holding a value, folding a waveform or running a chaotic equation, cannot be built from stock nodes, so it runs as its own DSP code. `audio/worklet.ts` wraps a processor into a module: it gives each named jack a tiny gain node that forwards to the right numbered port, and tells the processor which inputs have a cable (so a Sample & Hold with nothing patched samples its own noise). The processors are plain JavaScript, so `audio/worklets.test.ts` loads them into a fake audio thread and checks their output numerically: tempo, the Euclidean pattern, quantizer notes, the frequency shifter landing exactly where it should, and so on.
 
 ### Adding a module
 
-1. Add its type to `MODULE_TYPES` and a definition to `MODULE_DEFS` in `shared/src/catalog.ts`.
-2. Add a factory to `client/src/audio/modules.ts` (TypeScript will refuse to compile until the type is covered).
-3. That's it for a knobs-and-jacks module. Give it a custom panel in `client/src/bodies/` and a case in `ModuleView.tsx` if it needs one.
+1. Define it in one of the family files in `shared/src/defs/` (ports and parameters; the object key is the type name). It joins the catalog automatically, and the server starts accepting it in saved patches.
+2. If it needs per-sample logic, add a processor to a file in `client/public/worklets/` and register it. Then add a one-line `processor('type', 'name-processor', [inputs], [outputs])` entry in `client/src/audio/extraModules.ts`, with jack ids in the catalog's order. (A module built from stock Web Audio nodes can instead get a factory in `audio/modules.ts`.) TypeScript refuses to compile until every type has a factory, and `extraModules.test.ts` checks the jack ids match the catalog.
+3. That's it for a knobs-and-jacks module, which gets its panel generated from the catalog. Give it a custom panel in `client/src/bodies/` and a case in `ModuleView.tsx` if it needs one (the Step Seq has one).
 
 ## REST API
 

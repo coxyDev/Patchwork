@@ -19,6 +19,7 @@ import {
   softClipCurve,
   whiteNoiseBuffer,
 } from './helpers';
+import { EXTRA_FACTORIES } from './extraModules';
 import type { FactoryArgs, ModuleFactory, ModuleInstance } from './types';
 
 // The `wave` and `type` params are stored as numbers (indexes into these lists); the order matches the
@@ -602,6 +603,7 @@ const output: ModuleFactory = ({ ctx, master, params }) => {
 };
 
 export const MODULE_FACTORIES: Record<ModuleType, ModuleFactory> = {
+  ...EXTRA_FACTORIES,
   keyboard,
   sequencer,
   vco,

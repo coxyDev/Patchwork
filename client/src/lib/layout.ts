@@ -7,6 +7,10 @@ import { MODULE_DEFS, type ModuleType } from '@patchwork/shared';
 const WIDTHS: Partial<Record<ModuleType, number>> = {
   keyboard: 500,
   sequencer: 560,
+  stepseq: 560,
+  grains: 250,
+  fmop: 250,
+  kick: 250,
   mixer: 270,
   scope: 270,
   vco: 250,
@@ -16,7 +20,7 @@ export const DEFAULT_MODULE_WIDTH = 230;
 
 export const moduleWidth = (type: string): number => WIDTHS[type as ModuleType] ?? DEFAULT_MODULE_WIDTH;
 
-const HEIGHTS: Partial<Record<ModuleType, number>> = { keyboard: 290, sequencer: 350, scope: 250 };
+const HEIGHTS: Partial<Record<ModuleType, number>> = { keyboard: 290, sequencer: 350, stepseq: 330, scope: 250 };
 
 /** Approximate rendered height, good enough for placing new modules clear of old ones. */
 export function moduleHeight(type: string): number {

@@ -51,14 +51,19 @@ export function App() {
           <Canvas />
           {/* Browsers only allow audio after a user gesture, so make it obvious why a loaded preset is silent. */}
           {audio !== 'on' && modules > 0 && (
-            <div className="stage__banner">Audio is off. Press the power button, or play a key, to start.</div>
+            <div className="stage__banner">
+              Audio is off.
+              <button type="button" className="btn btn--primary" onClick={() => void useSynth.getState().powerOn()}>
+                Start audio
+              </button>
+            </div>
           )}
         </main>
       </div>
       <footer className="statusbar">
-        <span><b>Patch</b> drag from a jack to another jack</span>
-        <span><b>Unplug</b> right-click a jack, or click a cable and press Delete</span>
-        <span><b>Knobs</b> drag · shift = fine · double-click = reset</span>
+        <span><b>Patch</b> drag from one jack to another</span>
+        <span><b>Unplug</b> right-click a jack, or select a cable and press <kbd>Del</kbd></span>
+        <span><b>Knobs</b> drag · <kbd>Shift</kbd> fine · double-click resets</span>
         <span className="statusbar__legend">
           <i className="swatch swatch--audio" /> audio
           <i className="swatch swatch--cv" /> CV

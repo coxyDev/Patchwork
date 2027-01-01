@@ -43,9 +43,19 @@ export function TopBar({ onOpenLibrary }: TopBarProps) {
   return (
     <header className="topbar">
       <div className="brand" aria-label="Patchwork">
-        <span className="brand__mark" aria-hidden="true">
-          <i /><i /><i />
-        </span>
+        {/* Two sockets joined by a patch cable: the same mark as the favicon. */}
+        <svg className="brand__mark" viewBox="0 0 32 32" aria-hidden="true">
+          <defs>
+            <linearGradient id="brand-tile" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#2a2d3a" />
+              <stop offset="1" stopColor="#1a1c26" />
+            </linearGradient>
+          </defs>
+          <rect width="32" height="32" rx="8" fill="url(#brand-tile)" stroke="rgba(255,255,255,0.12)" />
+          <path d="M9.5 11C9.5 24 22.5 10 22.5 22" stroke="#f0c75e" strokeWidth="2.4" strokeLinecap="round" fill="none" />
+          <circle cx="9.5" cy="10.5" r="3.2" fill="#14151c" stroke="#f3a24b" strokeWidth="2.2" />
+          <circle cx="22.5" cy="22" r="3.2" fill="#14151c" stroke="#56d3c4" strokeWidth="2.2" />
+        </svg>
         Patchwork
       </div>
 
@@ -58,27 +68,29 @@ export function TopBar({ onOpenLibrary }: TopBarProps) {
           spellCheck={false}
           onChange={(e) => setName(e.target.value)}
         />
-        <span className={`badge${dirty ? ' badge--dirty' : ''}`}>
+        <span className={`badge ${isFactory ? 'badge--factory' : dirty ? 'badge--dirty' : patchId ? 'badge--saved' : ''}`}>
           {isFactory ? 'Factory preset' : dirty ? 'Unsaved' : patchId ? 'Saved' : 'New'}
         </span>
       </div>
 
       <div className="topbar__actions">
-        <button type="button" className="btn" onClick={() => confirmDiscard() && newPatch()}>
-          New
-        </button>
-        <button type="button" className="btn" onClick={onOpenLibrary}>
-          Library
-        </button>
-        <button type="button" className="btn" onClick={() => void savePatch()} title="Ctrl+S">
-          {/* Factory presets are read-only, so saving one always creates a new patch of your own (hence the dialog). */}
-          {isFactory || !patchId ? 'Save…' : 'Save'}
-        </button>
-        {patchId && !isFactory && (
-          <button type="button" className="btn" onClick={() => void savePatch({ asNew: true })}>
-            Save as copy
+        <div className="btn-group" role="group" aria-label="Patch">
+          <button type="button" className="btn" onClick={() => confirmDiscard() && newPatch()}>
+            New
           </button>
-        )}
+          <button type="button" className="btn" onClick={onOpenLibrary}>
+            Library
+          </button>
+          <button type="button" className="btn" onClick={() => void savePatch()} title="Ctrl+S">
+            {/* Factory presets are read-only, so saving one always creates a new patch of your own (hence the dialog). */}
+            {isFactory || !patchId ? 'Save…' : 'Save'}
+          </button>
+          {patchId && !isFactory && (
+            <button type="button" className="btn" onClick={() => void savePatch({ asNew: true })}>
+              Save copy
+            </button>
+          )}
+        </div>
         <span className="topbar__sep" aria-hidden="true" />
         {user ? (
           <div className="user">

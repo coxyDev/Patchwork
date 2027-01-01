@@ -9,7 +9,7 @@ const PITCH_MIN = -24;
 const PITCH_MAX = 24;
 
 /** Vertical bar you click or drag to set a step's pitch in semitones (-24 to +24, double-click for 0). */
-function PitchBar({ value, onChange, active }: { value: number; onChange: (v: number) => void; active: boolean }) {
+export function PitchBar({ value, onChange, active }: { value: number; onChange: (v: number) => void; active: boolean }) {
   const dragging = useRef(false);
 
   const setFromPointer = (e: React.PointerEvent<HTMLDivElement>) => {

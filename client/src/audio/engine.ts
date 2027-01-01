@@ -28,6 +28,8 @@ interface CableEntry {
  * Owns the AudioContext and mirrors a PatchData document into live Web Audio
  * nodes. `sync` is diff-based, so it is cheap to call on every state change.
  */
+const WORKLET_FILES = ['processors.js', 'logic.js', 'mod.js', 'voices.js', 'fx.js'];
+
 export class AudioEngine {
   private readonly modules = new Map<string, ModuleEntry>();
   private readonly cables = new Map<string, CableEntry>();
@@ -55,7 +57,10 @@ export class AudioEngine {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     try {
       // BASE_URL keeps this working if the app is ever served from a sub-path.
-      await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/processors.js`);
+      // One file per family of processors (each registers its own names), loaded together.
+      await Promise.all(
+        WORKLET_FILES.map((file) => ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/${file}`)),
+      );
       if (ctx.state === 'suspended') await ctx.resume();
     } catch (err) {
       void ctx.close();

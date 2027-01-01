@@ -43,7 +43,9 @@ export function Knob({ def, value, onChange }: KnobProps) {
 
   const t = toUnit(def, value);
   const angle = START + t * SWEEP;
-  const [ix, iy] = polar(angle, R - 4);
+  // The pointer is a short tick near the rim of the cap, not a line running from its centre.
+  const [ix, iy] = polar(angle, R - 6);
+  const [ox, oy] = polar(angle, R - 11.5);
 
   // The wheel listener is attached once, by hand, as non-passive (React's onWheel is passive, so it could not
   // call preventDefault to stop the page scrolling). This ref lets that long-lived listener read the latest props.
@@ -115,7 +117,7 @@ export function Knob({ def, value, onChange }: KnobProps) {
           <path d={arc(START, START + SWEEP)} className="knob__track" />
           {t > 0.002 && <path d={arc(START, angle)} className="knob__value" />}
           <circle cx={SIZE / 2} cy={SIZE / 2} r={R - 5} className="knob__cap" />
-          <line x1={SIZE / 2} y1={SIZE / 2} x2={ix} y2={iy} className="knob__pointer" />
+          <line x1={ox} y1={oy} x2={ix} y2={iy} className="knob__pointer" />
         </svg>
       </div>
       <div className="knob__readout">{active ? formatValue(def, value) : def.label}</div>

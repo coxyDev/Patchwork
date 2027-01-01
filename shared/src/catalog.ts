@@ -11,39 +11,20 @@
  * Every cable carries a plain signal, kinds are only a hint for colour/UX.
  */
 
-export type PortKind = 'audio' | 'cv' | 'gate';
+import { p, type ModuleCategory, type ModuleDefBody, type ParamDef } from './catalogTypes';
+import { controllerDefs } from './defs/controllers';
+import { effectDefs } from './defs/effects';
+import { logicDefs } from './defs/logic';
+import { modulatorDefs } from './defs/modulators';
+import { processorDefs } from './defs/processors';
+import { seqStepParams, SEQ_STEPS } from './defs/seq';
+import { sourceDefs } from './defs/sources';
 
-export interface PortDef {
-  id: string;
-  label: string;
-  kind: PortKind;
-}
+export type { ModuleCategory, ModuleDefBody, ParamDef, PortDef, PortKind } from './catalogTypes';
+export { SCALES, NOTE_NAMES } from './defs/processors';
+export { SEQ_STEPS };
 
-export interface ParamDef {
-  id: string;
-  label: string;
-  min: number;
-  max: number;
-  default: number;
-  /** Quantisation step; 1 for integer params. */
-  step?: number;
-  curve?: 'linear' | 'log';
-  unit?: string;
-  /** If present the param is an enum stored as an index into this list. */
-  options?: string[];
-  /** Hidden params are persisted but not drawn as a generic knob. */
-  hidden?: boolean;
-}
-
-export type ModuleCategory =
-  | 'controller'
-  | 'source'
-  | 'modulator'
-  | 'processor'
-  | 'effect'
-  | 'io';
-
-export const MODULE_TYPES = [
+const CORE_TYPES = [
   'keyboard',
   'sequencer',
   'vco',
@@ -61,22 +42,34 @@ export const MODULE_TYPES = [
   'output',
 ] as const;
 
-export type ModuleType = (typeof MODULE_TYPES)[number];
+/**
+ * Modules added after the first fifteen live in defs/*.ts, one file per family, so this file stays readable.
+ * Their type names are the keys of those objects.
+ */
+const EXTRA_DEFS = {
+  ...controllerDefs,
+  ...sourceDefs,
+  ...modulatorDefs,
+  ...logicDefs,
+  ...processorDefs,
+  ...effectDefs,
+};
 
-export interface ModuleDef {
+export type ExtraModuleType = keyof typeof EXTRA_DEFS;
+export type ModuleType = (typeof CORE_TYPES)[number] | ExtraModuleType;
+
+/** Every module type, in the order the palette lists them within each category. */
+export const MODULE_TYPES: readonly ModuleType[] = [...CORE_TYPES, ...(Object.keys(EXTRA_DEFS) as ExtraModuleType[])];
+
+export interface ModuleDef extends ModuleDefBody {
   type: ModuleType;
-  label: string;
-  category: ModuleCategory;
-  description: string;
-  inputs: PortDef[];
-  outputs: PortDef[];
-  params: ParamDef[];
 }
 
 export const CATEGORY_LABELS: Record<ModuleCategory, string> = {
   controller: 'Controllers',
   source: 'Sources',
   modulator: 'Modulators',
+  logic: 'Logic & Timing',
   processor: 'Processors',
   effect: 'Effects',
   io: 'Utility & Output',
@@ -86,51 +79,21 @@ export const CATEGORY_ORDER: ModuleCategory[] = [
   'controller',
   'source',
   'modulator',
+  'logic',
   'processor',
   'effect',
   'io',
 ];
 
-/** Shorthand for defining a parameter: `p(id, label, min, max, default, extras)`. */
-function p(
-  id: string,
-  label: string,
-  min: number,
-  max: number,
-  def: number,
-  extra: Partial<ParamDef> = {},
-): ParamDef {
-  return { id, label, min, max, default: def, ...extra };
-}
-
 const WAVES = ['Sin', 'Tri', 'Saw', 'Sqr'];
 
-export const SEQ_STEPS = 8;
-// Default step pitches in semitones from C4: a C minor 7th arpeggio (C, E-flat, G, B-flat, C, then back
-// down), so a fresh sequencer sounds musical straight away.
-const SEQ_DEFAULT_PITCHES = [0, 3, 7, 10, 12, 10, 7, 3];
-
-// The sequencer stores each step as two hidden params (pitchN, onN) instead of a nested array, so
-// every module keeps the same flat `params` shape and the same range validation as the rest.
-const seqParams: ParamDef[] = [];
-for (let i = 1; i <= SEQ_STEPS; i++) {
-  seqParams.push(
-    p(`pitch${i}`, `Pitch ${i}`, -24, 24, SEQ_DEFAULT_PITCHES[i - 1] ?? 0, {
-      step: 1,
-      unit: 'st',
-      hidden: true,
-    }),
-  );
-}
-for (let i = 1; i <= SEQ_STEPS; i++) {
-  seqParams.push(p(`on${i}`, `Step ${i}`, 0, 1, 1, { step: 1, hidden: true }));
-}
+const seqParams = seqStepParams();
 
 const mixerParams: ParamDef[] = [1, 2, 3, 4].map((i) =>
   p(`level${i}`, `Ch ${i}`, 0, 1, 0.7),
 );
 
-export const MODULE_DEFS: Record<ModuleType, ModuleDef> = {
+const CORE_DEFS: Record<(typeof CORE_TYPES)[number], ModuleDef> = {
   keyboard: {
     type: 'keyboard',
     label: 'Keyboard',
@@ -329,6 +292,13 @@ export const MODULE_DEFS: Record<ModuleType, ModuleDef> = {
     params: [p('volume', 'Volume', 0, 1, 0.6)],
   },
 };
+
+/** The extra modules' definitions carry no `type` of their own (it is the key), so add it here. */
+const extraWithTypes = Object.fromEntries(
+  Object.entries(EXTRA_DEFS).map(([type, body]) => [type, { type, ...body }]),
+) as Record<ExtraModuleType, ModuleDef>;
+
+export const MODULE_DEFS: Record<ModuleType, ModuleDef> = { ...CORE_DEFS, ...extraWithTypes };
 
 /** Look up a definition by a string that may not be a known type (untrusted data); undefined if it is not. */
 export function getModuleDef(type: string): ModuleDef | undefined {

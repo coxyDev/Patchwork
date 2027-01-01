@@ -12,6 +12,7 @@ import { jackKey, usePatching } from './patching';
 import { KeyboardBody } from '../bodies/KeyboardBody';
 import { SequencerBody } from '../bodies/SequencerBody';
 import { ScopeBody } from '../bodies/ScopeBody';
+import { StepSeqBody } from '../bodies/StepSeqBody';
 
 /**
  * A jack. Dragging from it starts a cable (handled by the Canvas); right-click unplugs everything on it.
@@ -20,10 +21,18 @@ import { ScopeBody } from '../bodies/ScopeBody';
 function Jack({ moduleId, port, dir }: { moduleId: string; port: PortDef; dir: 'in' | 'out' }) {
   const patching = usePatching();
   const removeCablesAtPort = useSynth((s) => s.removeCablesAtPort);
+  // A patched jack fills its hole with the cable colour. The selector returns a boolean, so only the jacks
+  // whose state actually changes re-render when a cable is added or removed.
+  const patched = useSynth((s) =>
+    s.patch.cables.some((c) => {
+      const end = dir === 'out' ? c.from : c.to;
+      return end.module === moduleId && end.port === port.id;
+    }),
+  );
   return (
     <div className="jack-slot">
       <div
-        className="jack"
+        className={`jack${patched ? ' is-patched' : ''}`}
         data-jack={jackKey(moduleId, port.id, dir)}
         data-module={moduleId}
         data-port={port.id}
@@ -74,6 +83,8 @@ function Body({ module }: { module: PatchModule }) {
       return <KeyboardBody module={module} />;
     case 'sequencer':
       return <SequencerBody module={module} />;
+    case 'stepseq':
+      return <StepSeqBody module={module} />;
     case 'scope':
       return (
         <>

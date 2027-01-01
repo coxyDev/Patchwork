@@ -53,7 +53,7 @@ function ChooseMethod() {
       <div className="dialog dialog--auth" role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <div className="dialog__head">
           <h2 id="auth-title">Sign in to Patchwork</h2>
-          <button type="button" className="btn btn--ghost" onClick={closeDialog} aria-label="Close">
+          <button type="button" className="btn btn--ghost btn--icon" onClick={closeDialog} aria-label="Close">
             ×
           </button>
         </div>
@@ -159,7 +159,7 @@ function PasswordForm() {
       >
         <div className="dialog__head">
           <h2 id="auth-title">{isSignup ? 'Create your account' : 'Sign in'}</h2>
-          <button type="button" className="btn btn--ghost" onClick={closeDialog} aria-label="Close">
+          <button type="button" className="btn btn--ghost btn--icon" onClick={closeDialog} aria-label="Close">
             ×
           </button>
         </div>

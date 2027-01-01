@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { getEngine, useSynth } from './store';
+import '@fontsource-variable/inter';
 import './styles.css';
 
 // Handy from the browser console while developing: __patchwork.useSynth.getState().

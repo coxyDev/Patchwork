@@ -67,7 +67,7 @@ export function Library({ onClose }: { onClose: () => void }) {
       <div className="dialog" role="dialog" aria-modal="true" aria-label="Patch library">
         <div className="dialog__head">
           <h2>Patch library</h2>
-          <button type="button" className="btn btn--ghost" onClick={onClose} aria-label="Close">
+          <button type="button" className="btn btn--ghost btn--icon" onClick={onClose} aria-label="Close">
             ×
           </button>
         </div>
