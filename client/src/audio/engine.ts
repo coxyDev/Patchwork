@@ -1,3 +1,9 @@
+/**
+ * The bridge between the patch document and actual sound. It never decides what the patch contains
+ * (the store does); it only makes the live Web Audio graph match it.
+ *
+ * Signal path:  modules ...cables... -> Output module -> master gain -> limiter -> speakers
+ */
 import { MODULE_DEFS, type PatchData } from '@patchwork/shared';
 import { createModule } from './modules';
 import { safeDisconnect } from './helpers';
@@ -10,6 +16,7 @@ interface ModuleEntry {
 }
 
 interface CableEntry {
+  /** Identifies what the cable connects, so a cable edited to a new target is rebuilt. */
   signature: string;
   from: AudioNode;
   to: InputTarget;
@@ -29,7 +36,8 @@ export class AudioEngine {
 
   private constructor(readonly ctx: AudioContext) {
     this.master = ctx.createGain();
-    // Last line of defence for ears and speakers: a hard-ish limiter.
+    // Last line of defence for ears and speakers: patches can easily produce huge levels (resonant
+    // filter, feedback delay), so everything passes through a fast, high-ratio compressor acting as a limiter.
     this.limiter = ctx.createDynamicsCompressor();
     this.limiter.threshold.value = -4;
     this.limiter.knee.value = 0;
@@ -39,9 +47,14 @@ export class AudioEngine {
     this.master.connect(this.limiter).connect(ctx.destination);
   }
 
+  /**
+   * Build an engine. Async because the ADSR runs in an AudioWorklet that must be loaded first.
+   * Call from a user gesture (a click): browsers refuse to start audio otherwise.
+   */
   static async create(): Promise<AudioEngine> {
     const ctx = new AudioContext({ latencyHint: 'interactive' });
     try {
+      // BASE_URL keeps this working if the app is ever served from a sub-path.
       await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}worklets/processors.js`);
       if (ctx.state === 'suspended') await ctx.resume();
     } catch (err) {
@@ -59,7 +72,12 @@ export class AudioEngine {
     return this.modules.get(moduleId)?.instance;
   }
 
-  /** Make the live graph match `patch`. */
+  /**
+   * Make the live graph match `patch`, changing as little as possible: only the modules, params and
+   * cables that differ are touched, so notes keep sounding while you turn a knob or add a cable.
+   * Order matters: remove old cables first (so nothing is left attached to a node about to be
+   * disposed), then modules, then create modules, then connect new cables.
+   */
   sync(patch: PatchData): void {
     const wantedModules = new Map(patch.modules.map((m) => [m.id, m]));
     const wantedCables = new Map(patch.cables.map((c) => [c.id, c]));
@@ -139,7 +157,8 @@ export class AudioEngine {
       }
     }
 
-    // 5. Tell modules whose inputs changed which ports are now patched.
+    // 5. Tell modules whose inputs changed which ports are now patched (e.g. a VCA behaves differently
+    //    with and without a CV cable: unpatched it passes audio at unity gain).
     for (const id of touched) {
       const entry = this.modules.get(id);
       if (!entry?.instance.onConnectionsChanged) continue;
@@ -153,6 +172,7 @@ export class AudioEngine {
     if (this.ctx.state !== 'running') await this.ctx.resume();
   }
 
+  /** Mute: silence held notes and stop sequencers first, so nothing is stuck on when audio resumes. */
   async suspend(): Promise<void> {
     for (const entry of this.modules.values()) {
       entry.instance.allNotesOff?.();

@@ -1,8 +1,11 @@
+// Auth store tests. The network is replaced by a scripted fake `fetch`, so these check the client's own logic
+// (state changes, the pending-action replay, the expired-session flow) without needing a server.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from './api';
 import { useAuth } from './authStore';
 import { useSynth } from './store';
 
+/** Maps a request to a canned response, so each test can describe how the "server" behaves. */
 type Handler = (url: string, init?: RequestInit) => { status: number; body?: unknown };
 
 function mockServer(handler: Handler) {

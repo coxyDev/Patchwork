@@ -1,3 +1,5 @@
+// Tests for the shared package: the module catalog, patch validation and cycle detection, which both the server
+// and the client rely on, so a mistake here would show up on both sides.
 import { describe, expect, it } from 'vitest';
 import {
   FACTORY_PRESETS,

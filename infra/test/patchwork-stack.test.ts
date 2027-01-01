@@ -157,6 +157,88 @@ describe('PatchworkStack', () => {
     expect(outputs).not.toMatch(/password/i);
   });
 
+  it('can use the Free-plan database limits: 1-day backups and fixed storage', () => {
+    const f = synth({ backupRetentionDays: 1, maxStorageGiB: 0 });
+    f.hasResourceProperties('AWS::RDS::DBInstance', { BackupRetentionPeriod: 1, AllocatedStorage: '20' });
+    const db = Object.values(f.findResources('AWS::RDS::DBInstance'))[0]!;
+    expect(db.Properties.MaxAllocatedStorage).toBeUndefined();
+  });
+
+  it('adds a custom domain as a second allowed origin and counts the extra proxy hop', () => {
+    const custom = synth({ customDomain: 'patchwork.example.com' });
+    const task = Object.values(custom.findResources('AWS::ECS::TaskDefinition'))[0]!;
+    const env = task.Properties.ContainerDefinitions[0].Environment as { Name: string; Value: unknown }[];
+    const origin = JSON.stringify(env.find((e) => e.Name === 'APP_ORIGIN')!.Value);
+    expect(origin).toContain('https://patchwork.example.com');
+    expect(origin).toMatch(/DomainName/); // the CloudFront origin is still allowed
+    expect(env.find((e) => e.Name === 'TRUST_PROXY')!.Value).toBe('3');
+  });
+
+  describe('sign-in with Cognito', () => {
+    const withAuth = (extra: PatchworkStackProps = {}) =>
+      synth({ authDomainPrefix: 'patchwork-test', customDomain: 'patchwork.example.com', ...extra });
+
+    it('creates nothing Cognito-related unless asked', () => {
+      const plain = synth();
+      plain.resourceCountIs('AWS::Cognito::UserPool', 0);
+      plain.resourceCountIs('AWS::Cognito::UserPoolClient', 0);
+    });
+
+    it('offers email codes and passwords on the Essentials plan, and protects the pool from deletion', () => {
+      const a = withAuth();
+      a.hasResourceProperties('AWS::Cognito::UserPool', {
+        UserPoolTier: 'ESSENTIALS',
+        DeletionProtection: 'ACTIVE',
+        Policies: Match.objectLike({
+          SignInPolicy: { AllowedFirstAuthFactors: Match.arrayWith(['PASSWORD', 'EMAIL_OTP']) },
+        }),
+      });
+      a.hasResource('AWS::Cognito::UserPool', { DeletionPolicy: 'Retain' });
+    });
+
+    it('uses a server-side client with a secret, the code flow only, and callbacks for each of our addresses only', () => {
+      withAuth().hasResourceProperties('AWS::Cognito::UserPoolClient', {
+        GenerateSecret: true,
+        AllowedOAuthFlows: ['code'],
+        AllowedOAuthFlowsUserPoolClient: true,
+        CallbackURLs: Match.arrayEquals([Match.anyValue(), 'https://patchwork.example.com/api/auth/oidc/callback']),
+        LogoutURLs: Match.arrayEquals([Match.anyValue(), 'https://patchwork.example.com/']),
+        PreventUserExistenceErrors: 'ENABLED',
+        EnableTokenRevocation: true,
+        SupportedIdentityProviders: ['COGNITO'],
+      });
+    });
+
+    it('serves the newer managed login page with a branding style so the page is not blank', () => {
+      const a = withAuth();
+      a.hasResourceProperties('AWS::Cognito::UserPoolDomain', { Domain: 'patchwork-test', ManagedLoginVersion: 2 });
+      a.resourceCountIs('AWS::Cognito::ManagedLoginBranding', 1);
+    });
+
+    it('adds Google only when a client ID is given, and reads its secret from Secrets Manager', () => {
+      withAuth().resourceCountIs('AWS::Cognito::UserPoolIdentityProvider', 0);
+      const g = withAuth({ googleClientId: 'abc.apps.googleusercontent.com' });
+      g.hasResourceProperties('AWS::Cognito::UserPoolIdentityProvider', { ProviderName: 'Google', ProviderType: 'Google' });
+      const json = JSON.stringify(g.toJSON());
+      expect(json).toContain('{{resolve:secretsmanager:patchwork/google-client-secret');
+      g.hasResourceProperties('AWS::Cognito::UserPoolClient', { SupportedIdentityProviders: ['COGNITO', 'Google'] });
+      // Account linking depends on Google's verified flag reaching Cognito.
+      g.hasResourceProperties('AWS::Cognito::UserPoolIdentityProvider', {
+        AttributeMapping: Match.objectLike({ email_verified: 'email_verified', email: 'email' }),
+      });
+    });
+
+    it('gives the container its Cognito settings, with the client secret injected as a secret, never a plain value', () => {
+      const task = Object.values(withAuth().findResources('AWS::ECS::TaskDefinition'))[0]!;
+      const c = task.Properties.ContainerDefinitions[0];
+      const env = Object.fromEntries((c.Environment as { Name: string; Value: unknown }[]).map((e) => [e.Name, e.Value]));
+      expect(env.PUBLIC_URL).toBe('https://patchwork.example.com');
+      expect(Object.keys(env)).toEqual(expect.arrayContaining(['COGNITO_DOMAIN_URL', 'COGNITO_USER_POOL_ID', 'COGNITO_CLIENT_ID']));
+      expect(Object.keys(env)).not.toContain('COGNITO_CLIENT_SECRET');
+      expect((c.Secrets as { Name: string }[]).map((s) => s.Name)).toContain('COGNITO_CLIENT_SECRET');
+    });
+  });
+
   it('honours desiredCount', () => {
     synth({ desiredCount: 3 }).hasResourceProperties('AWS::ECS::Service', { DesiredCount: 3 });
   });

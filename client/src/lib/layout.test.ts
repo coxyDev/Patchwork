@@ -1,9 +1,11 @@
+// Placement tests: new modules must never land on top of existing ones, whatever the module mix.
 import { describe, expect, it } from 'vitest';
 import { MODULE_TYPES } from '@patchwork/shared';
 import { findFreeSpot, moduleHeight, moduleWidth } from './layout';
 
 const view = { x: 0, y: 0, width: 800, height: 640 };
 
+/** True if the two modules' rectangles intersect. Touching edges do not count as overlap. */
 function overlaps(a: { x: number; y: number; type: string }, b: { x: number; y: number; type: string }) {
   return !(
     a.x + moduleWidth(a.type) <= b.x ||

@@ -312,4 +312,14 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 1px 5px; border-radi
 .field__hint { color: var(--faint); font-size: 12px; }
 .link { background: none; border: 0; padding: 0; color: #8fb0ff; text-decoration: underline; text-underline-offset: 2px; }
 .link:hover { color: #b9ccff; }
+/* Sign-in choice screen (Cognito) */
+.signin { gap: 12px; }
+.signin__lede { margin: 0 0 2px; color: var(--muted); line-height: 1.5; }
+.btn--provider { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 12px; font-weight: 600; background: #f4f6fb; border-color: #f4f6fb; color: #1a1d24; }
+.btn--provider:hover:not(:disabled) { background: #ffffff; border-color: #ffffff; }
+.btn--provider:disabled, .signin .btn--primary:disabled { opacity: 0.65; cursor: default; }
+.signin .btn--primary { padding: 10px 12px; }
+.signin__or { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; }
+.signin__or::before, .signin__or::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.signin__note { margin: 2px 0 0; color: var(--faint); font-size: 12.5px; line-height: 1.5; }
 .dialog__note { margin: 0 16px 8px; padding: 8px 12px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 12.5px; }

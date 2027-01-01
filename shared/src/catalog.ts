@@ -91,6 +91,7 @@ export const CATEGORY_ORDER: ModuleCategory[] = [
   'io',
 ];
 
+/** Shorthand for defining a parameter: `p(id, label, min, max, default, extras)`. */
 function p(
   id: string,
   label: string,
@@ -105,8 +106,12 @@ function p(
 const WAVES = ['Sin', 'Tri', 'Saw', 'Sqr'];
 
 export const SEQ_STEPS = 8;
+// Default step pitches in semitones from C4: a C minor 7th arpeggio (C, E-flat, G, B-flat, C, then back
+// down), so a fresh sequencer sounds musical straight away.
 const SEQ_DEFAULT_PITCHES = [0, 3, 7, 10, 12, 10, 7, 3];
 
+// The sequencer stores each step as two hidden params (pitchN, onN) instead of a nested array, so
+// every module keeps the same flat `params` shape and the same range validation as the rest.
 const seqParams: ParamDef[] = [];
 for (let i = 1; i <= SEQ_STEPS; i++) {
   seqParams.push(
@@ -325,10 +330,12 @@ export const MODULE_DEFS: Record<ModuleType, ModuleDef> = {
   },
 };
 
+/** Look up a definition by a string that may not be a known type (untrusted data); undefined if it is not. */
 export function getModuleDef(type: string): ModuleDef | undefined {
   return (MODULE_DEFS as Record<string, ModuleDef>)[type];
 }
 
+/** A fresh module's parameter values: every param at its catalog default. */
 export function defaultParams(type: ModuleType): Record<string, number> {
   const out: Record<string, number> = {};
   for (const param of MODULE_DEFS[type].params) out[param.id] = param.default;

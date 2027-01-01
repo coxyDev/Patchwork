@@ -1,3 +1,7 @@
+/**
+ * Module sizes, used to place new modules without overlapping existing ones. This is the one place that
+ * knows how wide and tall a module is; the CSS and the cable-drawing code read from here too.
+ */
 import { MODULE_DEFS, type ModuleType } from '@patchwork/shared';
 
 const WIDTHS: Partial<Record<ModuleType, number>> = {
@@ -35,7 +39,7 @@ interface Placed {
   y: number;
 }
 
-const GAP = 20;
+const GAP = 20; // minimum breathing room between modules, in pixels
 
 /**
  * First position (scanning rows left to right) inside the visible area where a
@@ -51,6 +55,7 @@ export function findFreeSpot(
   const h = moduleHeight(type);
   const boxes = existing.map((m) => ({ x: m.x, y: m.y, w: moduleWidth(m.type), h: moduleHeight(m.type) }));
 
+  // Two rectangles are apart if one lies entirely left of, right of, above or below the other (plus the gap).
   const free = (x: number, y: number) =>
     boxes.every((b) => x + w + GAP <= b.x || b.x + b.w + GAP <= x || y + h + GAP <= b.y || b.y + b.h + GAP <= y);
 
@@ -61,6 +66,7 @@ export function findFreeSpot(
       if (free(x, y)) return { x, y };
     }
   }
+  // Nowhere free in view: start a new row beneath everything so the module is never placed on top of another.
   const bottom = boxes.reduce((m, b) => Math.max(m, b.y + b.h), 0);
   return { x: left, y: Math.max(top, bottom + GAP * 2) };
 }

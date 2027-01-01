@@ -1,3 +1,11 @@
+/**
+ * The rack: draws the modules, the cables between them, and handles patching.
+ *
+ * Cable drawing is a two-way handshake. Each ModuleView measures where its jacks sit (relative to the
+ * module) and reports that through `reportJacks`; the Canvas adds the module's position to get absolute
+ * jack coordinates and draws the SVG cables over the top. Dragging from a jack starts a "pending" cable
+ * that follows the pointer; releasing over another jack asks the store to `connect`, which does all the validation.
+ */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MODULE_DEFS, MODULE_TYPES, type ModuleType, type PortKind } from '@patchwork/shared';
 import { useSynth } from '../store';
@@ -5,6 +13,7 @@ import { moduleHeight, moduleWidth } from '../lib/layout';
 import { ModuleView } from './ModuleView';
 import { PatchingContext, jackKey, viewport, type JackRef, type PatchingApi } from './patching';
 
+/** Jack positions per module: moduleId -> jackKey -> offset from the module's top-left corner. */
 type Offsets = Record<string, Record<string, { x: number; y: number }>>;
 
 interface DragState {
@@ -13,6 +22,7 @@ interface DragState {
   y: number;
 }
 
+/** A cable hangs with a sag, like real patch cable: a cubic curve whose control points sit below both ends. */
 function cablePath(x1: number, y1: number, x2: number, y2: number): string {
   const dist = Math.hypot(x2 - x1, y2 - y1);
   const sag = Math.min(150, 30 + dist * 0.35);
@@ -57,6 +67,8 @@ export function Canvas() {
     return { x: clientX - rect.left, y: clientY - rect.top };
   }, []);
 
+  // Pointer events are listened to on `window` (not the jack) so the drag keeps working when the pointer leaves
+  // the jack or the canvas, and the listeners are removed again on release or cancel.
   const startDrag = useCallback<PatchingApi['startDrag']>(
     (e, from) => {
       e.preventDefault();
@@ -70,6 +82,7 @@ export function Canvas() {
         window.removeEventListener('pointerup', finish);
         window.removeEventListener('pointercancel', cancel);
         if (ev) {
+          // Find the jack under the pointer by its data attributes (set in ModuleView).
           const target = document.elementFromPoint(ev.clientX, ev.clientY)?.closest<HTMLElement>('[data-jack]');
           if (target?.dataset.module && target.dataset.port) {
             const result = connect(
@@ -91,7 +104,7 @@ export function Canvas() {
 
   const patching = useMemo<PatchingApi>(() => ({ startDrag, reportJacks }), [startDrag, reportJacks]);
 
-  // Delete / Backspace removes the selected cable.
+  // Delete / Backspace removes the selected cable (ignored while typing in a field such as the patch name).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null;
@@ -107,7 +120,7 @@ export function Canvas() {
     return () => window.removeEventListener('keydown', onKey);
   }, [selected, removeCable, selectCable]);
 
-  // Track the visible area for module placement.
+  // Track the visible area (scroll position and size) so new modules are placed where the user is looking.
   useEffect(() => {
     const el = canvasRef.current?.parentElement;
     if (!el) return;
@@ -131,6 +144,7 @@ export function Canvas() {
     return m && o ? { x: m.x + o.x, y: m.y + o.y } : null;
   };
 
+  // The canvas grows to fit the furthest module (plus slack to keep dragging), so it scrolls instead of clipping.
   const extent = useMemo(() => {
     let w = 1400;
     let h = 900;
@@ -149,6 +163,8 @@ export function Canvas() {
           viewport.x = e.currentTarget.scrollLeft;
           viewport.y = e.currentTarget.scrollTop;
         }}
+        // Modules can be dragged in from the palette (HTML drag and drop, as opposed to the pointer-event
+        // cable drags above); a custom MIME type means we only react to our own items.
         onDragOver={(e) => {
           if (e.dataTransfer.types.includes('application/x-patchwork-module')) e.preventDefault();
         }}
@@ -194,6 +210,7 @@ export function Canvas() {
                   className={`cable${selected === c.id ? ' is-selected' : ''}`}
                   style={{ color: KIND_COLOR[kind] }}
                 >
+                  {/* Wide invisible path: a fat click target, since the visible cable is thin. */}
                   <path
                     d={d}
                     className="cable__hit"

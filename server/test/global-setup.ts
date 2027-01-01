@@ -1,3 +1,4 @@
+// Vitest global setup: runs once before all test files, and the function it returns runs once after them.
 import { mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';

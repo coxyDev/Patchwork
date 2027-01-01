@@ -1,3 +1,4 @@
+/** Modal list of patches (factory presets, plus your own when signed in) with search, open and delete. */
 import { useEffect, useRef, useState } from 'react';
 import type { PatchSummary } from '@patchwork/shared';
 import { api } from '../api';
@@ -26,7 +27,9 @@ export function Library({ onClose }: { onClose: () => void }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  // Debounced search.
+  // Debounced search: wait 200 ms after the last keystroke before asking the server (no wait for the initial
+  // load). `cancelled` discards a slow response that arrives after a newer search, so results cannot go out of
+  // order. It reloads on sign-in/out (user id), since the visible patches differ, and after a delete (`reload`).
   useEffect(() => {
     let cancelled = false;
     const timer = setTimeout(() => {

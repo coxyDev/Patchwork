@@ -1,3 +1,8 @@
+/**
+ * Rotary knob and segmented selector. The knob is drawn as SVG: a 270-degree arc from -135 to +135 degrees.
+ * Everything works without a mouse too: it is a `slider` for screen readers and takes arrow keys, Home and End.
+ * Values are converted between the real parameter value and a 0 to 1 position by lib/params.ts.
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { ParamDef } from '@patchwork/shared';
 import { formatValue, fromUnit, toUnit } from '../lib/params';
@@ -7,11 +12,13 @@ const R = 17;
 const START = -135;
 const SWEEP = 270;
 
+/** Point on a circle of `radius` at `angleDeg` (0 = straight up, clockwise), in the knob's SVG coordinates. */
 function polar(angleDeg: number, radius: number): [number, number] {
   const a = ((angleDeg - 90) * Math.PI) / 180;
   return [SIZE / 2 + radius * Math.cos(a), SIZE / 2 + radius * Math.sin(a)];
 }
 
+/** SVG path for a circular arc between two angles, used for the track and the filled value arc. */
 function arc(from: number, to: number): string {
   const [x1, y1] = polar(from, R);
   const [x2, y2] = polar(to, R);
@@ -25,6 +32,10 @@ interface KnobProps {
   onChange: (value: number) => void;
 }
 
+/**
+ * Drag up/down to change (Shift = fine), mouse wheel, arrow keys, double-click to reset to the default.
+ * Vertical drag is the convention for audio software: it is precise, and needs no circular motion.
+ */
 export function Knob({ def, value, onChange }: KnobProps) {
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<{ y: number; t: number } | null>(null);
@@ -34,7 +45,8 @@ export function Knob({ def, value, onChange }: KnobProps) {
   const angle = START + t * SWEEP;
   const [ix, iy] = polar(angle, R - 4);
 
-  // Latest props for the non-passive wheel listener below.
+  // The wheel listener is attached once, by hand, as non-passive (React's onWheel is passive, so it could not
+  // call preventDefault to stop the page scrolling). This ref lets that long-lived listener read the latest props.
   const latest = useRef({ def, t, onChange });
   latest.current = { def, t, onChange };
 
@@ -75,6 +87,7 @@ export function Knob({ def, value, onChange }: KnobProps) {
         }}
         onPointerMove={(e) => {
           if (!drag.current) return;
+          // Pixels of drag for the full range: 170 normally, 700 with Shift for fine control.
           const sens = e.shiftKey ? 700 : 170;
           onChange(fromUnit(def, drag.current.t + (drag.current.y - e.clientY) / sens));
         }}

@@ -1,3 +1,4 @@
+/** Custom panel for the step sequencer: play button, tempo/steps knobs, and a column per step (gate button + pitch bar). */
 import { useEffect, useRef, useState } from 'react';
 import { MODULE_DEFS, SEQ_STEPS, type ModuleInstance as PatchModule } from '@patchwork/shared';
 import { Knob } from '../components/Knob';
@@ -7,6 +8,7 @@ import { getEngine, useSynth } from '../store';
 const PITCH_MIN = -24;
 const PITCH_MAX = 24;
 
+/** Vertical bar you click or drag to set a step's pitch in semitones (-24 to +24, double-click for 0). */
 function PitchBar({ value, onChange, active }: { value: number; onChange: (v: number) => void; active: boolean }) {
   const dragging = useRef(false);
 
@@ -58,7 +60,8 @@ export function SequencerBody({ module }: { module: PatchModule }) {
   const [current, setCurrent] = useState(-1);
   const id = module.id;
 
-  // Follow the audio clock to light the playing step.
+  // Light the step being heard. The engine schedules slightly ahead, so we poll its audio-clock-based answer on
+  // every frame instead of running our own timer, which would drift from the sound.
   useEffect(() => {
     if (!running || audio !== 'on') {
       setCurrent(-1);
@@ -99,7 +102,7 @@ export function SequencerBody({ module }: { module: PatchModule }) {
           const n = i + 1;
           const on = (module.params[`on${n}`] ?? 1) >= 0.5;
           const pitch = module.params[`pitch${n}`] ?? 0;
-          const inRange = n <= steps;
+          const inRange = n <= steps; // steps beyond the "Steps" knob stay visible but dimmed, as they are not played
           return (
             <div key={n} className={`step${inRange ? '' : ' is-muted'}${current === i ? ' is-current' : ''}`}>
               <button

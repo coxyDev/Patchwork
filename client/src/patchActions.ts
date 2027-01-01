@@ -1,7 +1,12 @@
+/**
+ * Actions that combine the API, the auth store and the editor store (save, open, delete). They live
+ * here, not in components, so the same behaviour is shared by the top bar, the library and Ctrl+S.
+ */
 import { ApiError, api } from './api';
 import { useAuth } from './authStore';
 import { useSynth } from './store';
 
+/** A message fit to show in a toast: the server's text, plus up to three detail lines if it sent any. */
 export function describeError(err: unknown): string {
   if (err instanceof ApiError) {
     return err.details.length ? `${err.message}: ${err.details.slice(0, 3).join('; ')}` : err.message;
@@ -19,6 +24,8 @@ export async function savePatch({ asNew = false } = {}): Promise<boolean> {
     auth.openDialog('login', {
       reason: 'Sign in to save your patch. It will be saved as soon as you are in.',
       then: () => void savePatch({ asNew }),
+      // For sign-in through Cognito, which leaves the page: name the action so it can be redone on return.
+      intent: asNew ? 'saveAsNew' : 'save',
     });
     return false;
   }
@@ -38,6 +45,7 @@ export async function savePatch({ asNew = false } = {}): Promise<boolean> {
   }
 }
 
+/** Load a saved patch into the editor. Returns false (after showing a toast) if it could not be opened. */
 export async function openPatch(id: string): Promise<boolean> {
   const s = useSynth.getState();
   try {
@@ -49,6 +57,7 @@ export async function openPatch(id: string): Promise<boolean> {
   }
 }
 
+/** Delete a saved patch. Returns false (after showing a toast) on failure. */
 export async function removePatch(id: string): Promise<boolean> {
   const s = useSynth.getState();
   try {

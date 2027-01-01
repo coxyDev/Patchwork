@@ -1,3 +1,8 @@
+/**
+ * Maps between a parameter's real value (e.g. 440 Hz) and a knob's position (0 to 1), and formats values
+ * for display. Frequencies and times use a logarithmic curve because we hear in ratios: the move from 100 Hz
+ * to 200 Hz should feel the same as 1 kHz to 2 kHz.
+ */
 import type { ParamDef } from '@patchwork/shared';
 
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -24,6 +29,7 @@ function trimNumber(n: number, digits: number): string {
   return Number(n.toFixed(digits)).toString();
 }
 
+/** Human-readable value for a knob label, with units scaled sensibly (1500 Hz -> "1.5k", 0.25 s -> "250ms"). */
 export function formatValue(def: ParamDef, value: number): string {
   if (def.options) return def.options[Math.round(value)] ?? String(value);
   const abs = Math.abs(value);

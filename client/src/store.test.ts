@@ -1,9 +1,12 @@
+// Editor store tests: patch editing rules (cables, cycles, dirty tracking) and parameter mapping. They run without a
+// browser or audio: the store only creates the audio engine when the user powers on, which these tests never do.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { validatePatchData } from '@patchwork/shared';
 import { useSynth } from './store';
 import { formatValue, fromUnit, noteName, toUnit } from './lib/params';
 import { MODULE_DEFS } from '@patchwork/shared';
 
+// Shorthand for the current store state; call it fresh each time, as state objects are replaced on every change.
 const s = () => useSynth.getState();
 
 beforeEach(() => {

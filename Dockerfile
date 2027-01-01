@@ -27,6 +27,9 @@ WORKDIR /app
 
 # AWS's published RDS certificate bundle, so the database connection is verified, not just encrypted.
 ADD --chmod=644 https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem /certs/rds-ca.pem
+# ADD applies --chmod to the parent folder as well, which left /certs without the execute bit,
+# so the non-root app user could not read the file inside it. Folders need 755.
+RUN chmod 755 /certs
 
 COPY --from=build /app/server/dist server/dist
 COPY --from=build /app/server/migrations server/migrations

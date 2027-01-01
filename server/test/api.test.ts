@@ -1,3 +1,5 @@
+// API tests against a real PostgreSQL (see global-setup.ts) and the real Express app, with no mocks, so the SQL,
+// validation and HTTP behaviour are all exercised together. Account behaviour is in auth.test.ts.
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FACTORY_PRESETS, defaultParams, emptyPatch, type PatchData, type PatchRecord } from '@patchwork/shared';

@@ -1,3 +1,4 @@
+/** REST routes for patches (mounted at /api/patches). See the doc comment on `patchesRouter` for who may do what. */
 import { Router } from 'express';
 import { z } from 'zod';
 import { PatchInputSchema, validatePatchData } from '@patchwork/shared';
@@ -5,6 +6,7 @@ import { requireUser } from '../auth/middleware';
 import { HttpError } from '../errors';
 import type { Repo } from '../repo';
 
+// Reject malformed ids up front: Postgres would otherwise throw on a non-UUID and return a 500.
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const ListQuery = z.object({
@@ -20,6 +22,12 @@ function parseId(raw: unknown): string {
   return raw;
 }
 
+/**
+ * Validate a request body in two layers: Zod checks the shape (name length, types), then
+ * `validatePatchData` checks the patch itself against the module catalog (known module types,
+ * parameters in range, cables between real jacks of matching type, no feedback loops). Together
+ * they guarantee that anything stored is a patch the client can load.
+ */
 function parseBody(body: unknown) {
   const input = PatchInputSchema.parse(body);
   const result = validatePatchData(input.data);
@@ -37,6 +45,7 @@ function parseBody(body: unknown) {
 export function patchesRouter(repo: Repo): Router {
   const router = Router();
 
+  // `no-store` on reads: the result depends on who is signed in, so it must not be cached or shared.
   router.get('/', async (req, res) => {
     const query = ListQuery.parse(req.query);
     res.set('Cache-Control', 'no-store');

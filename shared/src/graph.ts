@@ -1,3 +1,4 @@
+/** Feedback-loop detection for patch cables (see CYCLE_BREAKERS for the one allowed exception). */
 import type { PatchData } from './patch';
 
 /**
@@ -12,6 +13,7 @@ interface Edge {
   to: string;
 }
 
+/** Module-level graph (who feeds whom), without the edges that leave a delay. */
 function buildAdjacency(
   modules: { id: string; type: string }[],
   edges: Edge[],
@@ -26,6 +28,7 @@ function buildAdjacency(
   return adj;
 }
 
+/** Depth-first search: is there a path from `start` to `target`? */
 function reachable(adj: Map<string, string[]>, start: string, target: string): boolean {
   const seen = new Set<string>();
   const stack = [start];
@@ -50,10 +53,15 @@ export function wouldCreateCycle(patch: PatchData, from: string, to: string): bo
   return reachable(adj, to, from);
 }
 
-/** True if the patch already contains a delay-free feedback loop. */
+/**
+ * True if the patch already contains a delay-free feedback loop (used when validating a stored patch;
+ * `wouldCreateCycle` is the cheaper check while dragging a single cable).
+ */
 export function hasCycle(patch: PatchData): boolean {
   const edges = patch.cables.map((c) => ({ from: c.from.module, to: c.to.module }));
   const adj = buildAdjacency(patch.modules, edges);
+  // Classic three-colour depth-first search: reaching a GREY node (one still on the current path)
+  // means we have walked in a circle.
   const WHITE = 0, GREY = 1, BLACK = 2;
   const colour = new Map<string, number>();
   for (const id of adj.keys()) colour.set(id, WHITE);

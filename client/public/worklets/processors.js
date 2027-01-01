@@ -20,6 +20,7 @@ class AdsrProcessor extends AudioWorkletProcessor {
 
   constructor() {
     super();
+    // State persists between process() calls, which each render one block of 128 samples.
     this.level = 0;
     this.stage = 'idle'; // idle | attack | decay | release
     this.high = false;
@@ -35,7 +36,9 @@ class AdsrProcessor extends AudioWorkletProcessor {
     const sustain = parameters.sustain[0];
     const release = parameters.release[0];
 
+    // Computed once per block (k-rate params). Attack is a straight line: 1/(samples in the attack time) per sample.
     const attackStep = 1 / (attack * sampleRate);
+    // Exponential coefficients: -4.6 = ln(0.01), so the level covers 99% of the distance in the stated time.
     const decayCoef = Math.exp(-4.6 / (decay * sampleRate));
     const releaseCoef = Math.exp(-4.6 / (release * sampleRate));
 
@@ -45,7 +48,8 @@ class AdsrProcessor extends AudioWorkletProcessor {
 
     for (let i = 0; i < out.length; i++) {
       const g = gate ? gate[i] : 0;
-      // Schmitt trigger so noisy gates do not chatter.
+      // Schmitt trigger: rises above 0.5, falls below 0.3. The gap (hysteresis) stops a noisy or slowly
+      // moving gate from retriggering the envelope many times.
       if (!high && g > 0.5) {
         high = true;
         stage = 'attack';
@@ -82,7 +86,7 @@ class AdsrProcessor extends AudioWorkletProcessor {
     this.level = level;
     this.stage = stage;
     this.high = high;
-    return true;
+    return true; // keep the processor alive
   }
 }
 

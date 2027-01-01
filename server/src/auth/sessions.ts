@@ -1,19 +1,27 @@
+/**
+ * Server-side sessions. The browser holds a random token in a cookie; the database holds only
+ * its SHA-256 hash. So a leaked database backup contains nothing that can be replayed as a login,
+ * and deleting a row signs that device out immediately (unlike a stateless JWT).
+ */
 import { createHash, randomBytes } from 'node:crypto';
 import type { AuthUser } from '@patchwork/shared';
 import type { Pool } from '../db';
 
-export const SESSION_COOKIE = 'pw_sid';
-
+// Plain SHA-256 (not scrypt) is fine here: the token is 256 random bits, so there is nothing to brute-force.
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export interface SessionStore {
+  /** Start a session. The raw token is returned once, for the cookie, and never stored. */
   create(userId: string): Promise<{ token: string; expiresAt: Date }>;
   /** Resolve a cookie token to its user, sliding the expiry forward when due. */
   lookup(token: string): Promise<AuthUser | null>;
+  /** End a session now (sign out). */
   destroy(token: string): Promise<void>;
+  /** Delete expired rows; returns how many. Run periodically from index.ts. */
   purgeExpired(): Promise<number>;
 }
 
+/** `days` is how long a session lasts without use; each lookup (at most hourly) extends it. */
 export function createSessionStore(pool: Pool, days: number): SessionStore {
   const ttlMs = days * 24 * 60 * 60 * 1000;
 
@@ -32,7 +40,9 @@ export function createSessionStore(pool: Pool, days: number): SessionStore {
 
     async lookup(token) {
       const hash = hashToken(token);
-      // Touch at most hourly so reads are not a write on every request.
+      // One round trip: the CTE slides the expiry forward (only if the last touch was over an hour
+      // ago, so reads are not a write on every request) while the outer SELECT returns the user.
+      // The UPDATE and SELECT see the same snapshot, so the returned row is valid either way.
       const { rows } = await pool.query<{ id: string; email: string; display_name: string }>(
         `WITH s AS (
            UPDATE sessions

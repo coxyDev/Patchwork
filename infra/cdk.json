@@ -1,10 +1,29 @@
 {
   "app": "npx tsx bin/app.ts",
-  "watch": { "include": ["**"], "exclude": ["README.md", "cdk*.json", "node_modules", "cdk.out", "test"] },
+  "watch": {
+    "include": [
+      "**"
+    ],
+    "exclude": [
+      "README.md",
+      "cdk*.json",
+      "node_modules",
+      "cdk.out",
+      "test"
+    ]
+  },
   "context": {
     "@aws-cdk/aws-ecs:enableImdsBlockingDeprecatedFeature": false,
     "@aws-cdk/core:checkSecretUsage": true,
     "@aws-cdk/aws-iam:minimizePolicies": true,
-    "@aws-cdk/core:target-partitions": ["aws", "aws-cn"]
+    "@aws-cdk/core:target-partitions": [
+      "aws",
+      "aws-cn"
+    ],
+    "customDomain": "patchwork.coxhub.com.au",
+    "authDomainPrefix": "patchwork-coxhub",
+    "googleClientId": "934858462392-8i8jeg0og6t9ofndvli5hs93dmpgvgte.apps.googleusercontent.com",
+    "backupDays": 1,
+    "maxStorageGiB": 0
   }
 }

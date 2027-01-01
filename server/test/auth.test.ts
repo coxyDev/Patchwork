@@ -1,3 +1,5 @@
+// Auth tests: password hashing, sign-up/in/out, cookie hardening, abuse protection and patch ownership, run
+// against the real app and database. Several tests read the database directly to prove what is (and is not) stored.
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { migrate } from '../src/db';
@@ -135,7 +137,8 @@ describe('sign in / sign out', () => {
     expect((await agent.get('/api/auth/me')).body.user).not.toBeNull();
 
     const out = await agent.post('/api/auth/logout');
-    expect(out.status).toBe(204);
+    expect(out.status).toBe(200);
+    expect(out.body).toEqual({ logoutUrl: null }); // password users have no Cognito session to end
     expect(cookiesOf(out)[0]).toMatch(/pw_sid=;/);
     expect((await agent.get('/api/auth/me')).body.user).toBeNull();
 
@@ -145,7 +148,7 @@ describe('sign in / sign out', () => {
   });
 
   it('logging out when signed out is harmless', async () => {
-    expect((await request(app).post('/api/auth/logout')).status).toBe(204);
+    expect((await request(app).post('/api/auth/logout')).status).toBe(200);
   });
 
   it('rejects expired sessions', async () => {

@@ -1,11 +1,19 @@
+/**
+ * The saved-patch format: a list of module instances plus the cables between them. The same
+ * schema and validator run in the browser (before saving) and on the server (before storing),
+ * so the API can never hold a patch the editor cannot open.
+ */
 import { z } from 'zod';
 import { MODULE_DEFS, MODULE_TYPES, defaultParams, getModuleDef, type ModuleType } from './catalog';
 import { hasCycle } from './graph';
 
+// Bump PATCH_VERSION when the saved format changes incompatibly, and add a migration for old patches.
 export const PATCH_VERSION = 1;
+// Generous for real patches, small enough that one save cannot be used to store or compute something huge.
 export const MAX_MODULES = 128;
 export const MAX_CABLES = 512;
 
+// Ids come from the client but are later used as map keys and in error messages, so keep them plain.
 const idSchema = z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, 'ids may only use letters, numbers, - and _');
 
 export const PortRefSchema = z.object({ module: idSchema, port: z.string().min(1).max(32) });
@@ -13,8 +21,10 @@ export const PortRefSchema = z.object({ module: idSchema, port: z.string().min(1
 export const ModuleInstanceSchema = z.object({
   id: idSchema,
   type: z.enum(MODULE_TYPES),
+  // Canvas position in pixels. Bounded so a bad value cannot push a module out of reach.
   x: z.number().finite().min(-10000).max(10000),
   y: z.number().finite().min(-10000).max(10000),
+  // Parameter values by id. Names and ranges are checked against the catalog in validatePatchData.
   params: z.record(z.string(), z.number().finite()),
 });
 
@@ -35,6 +45,7 @@ export type ModuleInstance = z.infer<typeof ModuleInstanceSchema>;
 export type Cable = z.infer<typeof CableSchema>;
 export type PatchData = z.infer<typeof PatchDataSchema>;
 
+/** The body of POST/PUT /api/patches. `data` stays `unknown` here and is checked by `validatePatchData`. */
 export const PatchInputSchema = z.object({
   name: z.string().trim().min(1, 'name is required').max(100),
   description: z.string().max(500).default(''),
@@ -42,6 +53,7 @@ export const PatchInputSchema = z.object({
 });
 export type PatchInput = z.infer<typeof PatchInputSchema>;
 
+/** A blank canvas. */
 export function emptyPatch(): PatchData {
   return { version: PATCH_VERSION, modules: [], cables: [] };
 }
@@ -50,7 +62,13 @@ export type ValidationResult =
   | { ok: true; data: PatchData }
   | { ok: false; errors: string[] };
 
-/** Structural (zod) + semantic validation of patch data. */
+/**
+ * Structural (Zod) and semantic validation of patch data.
+ * Structure: right types, sizes and id format. Semantics: modules and params exist in the catalog
+ * and are in range, ids are unique, every cable joins a real output to a real input, and there
+ * is no delay-free feedback loop. Reports at most 20 problems, so a hostile body cannot make the
+ * error response huge.
+ */
 export function validatePatchData(input: unknown): ValidationResult {
   const parsed = PatchDataSchema.safeParse(input);
   if (!parsed.success) {
@@ -107,7 +125,10 @@ export function validatePatchData(input: unknown): ValidationResult {
   return errors.length ? { ok: false, errors: errors.slice(0, 20) } : { ok: true, data };
 }
 
-/** Fill in params added to the catalog after a patch was saved. */
+/**
+ * Fill in params added to the catalog after a patch was saved, so patches saved by an older
+ * version of the app still load with sensible defaults for new knobs.
+ */
 export function normalizePatch(data: PatchData): PatchData {
   return {
     ...data,

@@ -1,9 +1,14 @@
+/**
+ * Cookie handling and the two request guards that every /api route passes through:
+ * `loadSession` (who is this?) and `originGuard` (did this request come from our own site?).
+ */
 import type { CookieOptions, RequestHandler, Response } from 'express';
 import type { AuthUser } from '@patchwork/shared';
 import type { Config } from '../config';
 import { HttpError } from '../errors';
 import type { SessionStore } from './sessions';
 
+// Teach TypeScript about the fields `loadSession` adds to every request.
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace Express {
@@ -17,7 +22,8 @@ declare global {
 /** `__Host-` pins the cookie to this exact host over HTTPS (no Domain, Path=/, Secure). */
 export const cookieName = (cfg: Pick<Config, 'cookieSecure'>) => (cfg.cookieSecure ? '__Host-pw_sid' : 'pw_sid');
 
-function readCookie(header: string | undefined, name: string): string | undefined {
+// Hand-rolled instead of pulling in cookie-parser: we only ever read one or two cookies.
+export function readCookie(header: string | undefined, name: string): string | undefined {
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const eq = part.indexOf('=');
@@ -32,14 +38,21 @@ function readCookie(header: string | undefined, name: string): string | undefine
   return undefined;
 }
 
+/**
+ * httpOnly: JavaScript cannot read the cookie, so an XSS bug cannot steal the session.
+ * sameSite=lax: the browser does not attach it to cross-site POSTs (first line of CSRF defence).
+ * secure: sent over HTTPS only (production). The same options must be used to clear the cookie.
+ */
 function cookieOptions(cfg: Config): CookieOptions {
   return { httpOnly: true, sameSite: 'lax', secure: cfg.cookieSecure, path: '/' };
 }
 
+/** Send the session token to the browser. The cookie expires when the server-side session does. */
 export function setSessionCookie(res: Response, cfg: Config, token: string, expiresAt: Date) {
   res.cookie(cookieName(cfg), token, { ...cookieOptions(cfg), expires: expiresAt });
 }
 
+/** Tell the browser to forget the session cookie (sign out). */
 export function clearSessionCookie(res: Response, cfg: Config) {
   res.clearCookie(cookieName(cfg), cookieOptions(cfg));
 }
@@ -48,6 +61,8 @@ export function clearSessionCookie(res: Response, cfg: Config) {
 export function loadSession(cfg: Config, sessions: SessionStore): RequestHandler {
   return async (req, _res, next) => {
     try {
+      // A missing, expired or forged token is not an error: the request simply stays anonymous,
+      // and routes that need a user reject it with `requireUser`.
       const token = readCookie(req.headers.cookie, cookieName(cfg));
       if (token) {
         const user = await sessions.lookup(token);
@@ -63,6 +78,7 @@ export function loadSession(cfg: Config, sessions: SessionStore): RequestHandler
   };
 }
 
+/** Route guard: answer 401 unless `loadSession` found a signed-in user. */
 export const requireUser: RequestHandler = (req, _res, next) => {
   if (!req.user) return next(new HttpError(401, 'unauthenticated', 'Sign in to continue'));
   next();
@@ -81,6 +97,7 @@ export function originGuard(cfg: Config): RequestHandler {
     if (SAFE_METHODS.has(req.method)) return next();
     const origin = req.get('origin');
     if (!origin) return next();
+    // Same-host fallback covers deployments where APP_ORIGIN was not set (the Origin still matches the Host).
     const sameHost = origin === `${req.protocol}://${req.get('host')}`;
     if (allowed.has(origin) || sameHost) return next();
     next(new HttpError(403, 'bad_origin', 'Cross-site request blocked'));

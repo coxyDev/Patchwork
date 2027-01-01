@@ -1,3 +1,12 @@
+/**
+ * One factory per module type in the catalog (shared/src/catalog.ts). Each builds the Web Audio nodes for a
+ * module and returns a `ModuleInstance` (see types.ts): the jacks other modules can plug cables into, plus
+ * `setParam` for knobs and `dispose` for cleanup. TypeScript requires every catalog type to have a factory.
+ *
+ * Signal conventions (match the catalog): pitch CV is 1 unit = 1 octave with 0 = C4, gates are 0 or 1, and a
+ * cable is just a connection between nodes, so any output can modulate any input, as on a real modular.
+ * Knob changes go through `ramp` (a short exponential glide) so turning a knob never clicks.
+ */
 import { SEQ_STEPS, type ModuleType } from '@patchwork/shared';
 import {
   C4_HZ,
@@ -12,6 +21,8 @@ import {
 } from './helpers';
 import type { FactoryArgs, ModuleFactory, ModuleInstance } from './types';
 
+// The `wave` and `type` params are stored as numbers (indexes into these lists); the order matches the
+// option labels in the catalog.
 const WAVE_TYPES: OscillatorType[] = ['sine', 'triangle', 'sawtooth', 'square'];
 const FILTER_TYPES: BiquadFilterType[] = ['lowpass', 'highpass', 'bandpass', 'notch'];
 
@@ -21,11 +32,13 @@ const waveType = (index: number): OscillatorType => WAVE_TYPES[Math.round(index)
 // Controllers
 // ---------------------------------------------------------------------------
 
+// Monophonic keyboard: outputs a pitch CV and a gate. Last-note priority: with several keys held the newest
+// wins, and releasing it falls back to the previous one (so the gate only closes when no key is held).
 const keyboard: ModuleFactory = ({ ctx, params }) => {
   const p = { ...params };
   const pitch = constantSource(ctx, 0);
   const gate = constantSource(ctx, 0);
-  const held: number[] = [];
+  const held: number[] = []; // MIDI-style note numbers in press order; 60 = middle C
 
   const apply = () => {
     const now = ctx.currentTime;
@@ -35,10 +48,11 @@ const keyboard: ModuleFactory = ({ ctx, params }) => {
       gate.offset.setValueAtTime(0, now);
       return;
     }
-    const target = (top - 60) / 12 + (p.octave ?? 0);
+    const target = (top - 60) / 12 + (p.octave ?? 0); // semitones from middle C -> octaves (1V/oct)
     const glide = p.glide ?? 0;
     pitch.offset.cancelScheduledValues(now);
     if (glide < 0.002) pitch.offset.setValueAtTime(target, now);
+    // Exponential approach: after `glide` seconds (3 time constants) the pitch is ~95% of the way there.
     else pitch.offset.setTargetAtTime(target, now, glide / 3);
     gate.offset.cancelScheduledValues(now);
     gate.offset.setValueAtTime(1, now);
@@ -75,6 +89,10 @@ const keyboard: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// 8-step sequencer with its own clock. A JavaScript timer is not accurate enough for music (browsers delay
+// and throttle it), so we use the standard Web Audio approach: a coarse timer wakes every 25 ms and schedules
+// the next ~200 ms of notes ahead of time on the audio clock, which is sample-accurate. A late timer tick
+// then costs nothing as long as it is not later than the lookahead.
 const sequencer: ModuleFactory = ({ ctx, params }) => {
   const p = { ...params };
   const pitch = constantSource(ctx, 0);
@@ -86,6 +104,8 @@ const sequencer: ModuleFactory = ({ ctx, params }) => {
   let timer: ReturnType<typeof setInterval> | undefined;
   let nextTime = 0;
   let nextStep = 0;
+  // Recent steps with their scheduled audio-clock times, so the UI can highlight the step being heard now
+  // (scheduling runs ahead of what is audible).
   const played: { step: number; time: number }[] = [];
 
   const tick = () => {
@@ -154,6 +174,8 @@ const sequencer: ModuleFactory = ({ ctx, params }) => {
 // Sources
 // ---------------------------------------------------------------------------
 
+// Oscillator. The pitch input is wired to the oscillator's `detune` (in cents), so 1 CV unit = 1200 cents =
+// one octave, exactly tracking the 1V/oct convention. The FM input adds directly to frequency in Hz.
 const vco: ModuleFactory = ({ ctx, params }) => {
   const p = { ...params };
   const osc = ctx.createOscillator();
@@ -204,6 +226,8 @@ const vco: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Noise. Both colours run all the time and the colour switch crossfades between them, avoiding a click
+// from stopping and starting a source.
 const noise: ModuleFactory = ({ ctx, params }) => {
   const p = { ...params };
   const white = ctx.createBufferSource();
@@ -275,6 +299,8 @@ const lfo: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Envelope generator. Runs as an AudioWorklet (client/public/worklets/processors.js) because it must react
+// to the gate signal sample by sample, which the built-in nodes cannot do.
 const adsr: ModuleFactory = ({ ctx, params }) => {
   const node = new AudioWorkletNode(ctx, 'adsr-processor', {
     numberOfInputs: 1,
@@ -306,6 +332,7 @@ const adsr: ModuleFactory = ({ ctx, params }) => {
 // Processors
 // ---------------------------------------------------------------------------
 
+// Filter. The cutoff CV drives `detune` (cents), so CV is in octaves, like pitch: +1 doubles the cutoff.
 const vcf: ModuleFactory = ({ ctx, params }) => {
   const p = { ...params };
   const filter = ctx.createBiquadFilter();
@@ -339,6 +366,8 @@ const vcf: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Amplifier. The gain AudioParam is exposed as the `cv` input, so a connected cable (typically an envelope)
+// is added to the base gain; the base is set to 0 while patched so the CV alone controls loudness.
 const vca: ModuleFactory = ({ ctx, params }) => {
   const stage = ctx.createGain(); // gain param is the CV input
   const level = ctx.createGain();
@@ -391,6 +420,7 @@ const mixer: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Scale (negative values invert) and offset any signal: out = in * gain + offset.
 const attenuverter: ModuleFactory = ({ ctx, params }) => {
   const scale = ctx.createGain();
   const sum = ctx.createGain();
@@ -417,6 +447,9 @@ const attenuverter: ModuleFactory = ({ ctx, params }) => {
 // Effects
 // ---------------------------------------------------------------------------
 
+// Feedback delay: input -> delay line -> tone filter -> back into the line (the feedback loop) and out. The
+// tone filter inside the loop darkens each repeat, like tape. This is the one module a cable cycle may pass
+// through (see graph.ts), because Web Audio only permits feedback loops that contain a DelayNode.
 const delay: ModuleFactory = ({ ctx, params }) => {
   const input = ctx.createGain();
   const output = ctx.createGain();
@@ -458,6 +491,7 @@ const delay: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Convolution reverb using a generated impulse response (see reverbImpulse in helpers.ts).
 const reverb: ModuleFactory = ({ ctx, params }) => {
   const input = ctx.createGain();
   const output = ctx.createGain();
@@ -496,6 +530,8 @@ const reverb: ModuleFactory = ({ ctx, params }) => {
   };
 };
 
+// Distortion: boost (drive), soft-clip with tanh, then trim the level. 4x oversampling stops the harsh
+// new frequencies created by clipping from folding back down as aliasing.
 const distortion: ModuleFactory = ({ ctx, params }) => {
   const pre = ctx.createGain();
   const shaper = ctx.createWaveShaper();
@@ -523,6 +559,8 @@ const distortion: ModuleFactory = ({ ctx, params }) => {
 // Utility & output
 // ---------------------------------------------------------------------------
 
+// Oscilloscope. Audio passes straight through (input and output are the same node), so it can sit anywhere in a
+// chain; the analyser just listens. Drawing happens in bodies/ScopeBody.tsx, which reads `analyser`.
 const scope: ModuleFactory = ({ ctx }) => {
   const input = ctx.createGain();
   const analyser = ctx.createAnalyser();
@@ -544,6 +582,8 @@ const scope: ModuleFactory = ({ ctx }) => {
   };
 };
 
+// The only module that reaches the speakers: it feeds the engine's master bus, which goes through the limiter.
+// Several Output modules simply sum.
 const output: ModuleFactory = ({ ctx, master, params }) => {
   const volume = ctx.createGain();
   volume.gain.value = params.volume ?? 0.6;

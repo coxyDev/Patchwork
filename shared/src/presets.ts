@@ -1,9 +1,15 @@
+/**
+ * Factory presets, installed into the database at startup (see repo.seedFactory) and shown to
+ * every user as read-only starting points. Each doubles as an example of a classic patch.
+ */
 import { defaultParams, type ModuleType } from './catalog';
 import { PATCH_VERSION, type PatchData } from './patch';
 
+// Compact tuples keep the preset tables readable: [id, type, x, y, params overrides].
 type ModSpec = [id: string, type: ModuleType, x: number, y: number, params?: Record<string, number>];
 type CableSpec = [fromModule: string, fromPort: string, toModule: string, toPort: string];
 
+/** Expand the compact tuples into a full patch, filling every unspecified param with its default. */
 function build(mods: ModSpec[], cables: CableSpec[]): PatchData {
   return {
     version: PATCH_VERSION,
@@ -23,6 +29,7 @@ function build(mods: ModSpec[], cables: CableSpec[]): PatchData {
 }
 
 export interface FactoryPreset {
+  /** Stable identifier. The database upserts on this, so never change a key once shipped. */
   key: string;
   name: string;
   description: string;

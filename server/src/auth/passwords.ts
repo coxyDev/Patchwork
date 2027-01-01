@@ -11,6 +11,8 @@ const PARAMS = { N: 2 ** 15, r: 8, p: 1 };
 const KEY_LEN = 64;
 const MAX_MEM = 64 * 1024 * 1024;
 
+// NFKC-normalising makes visually identical passwords (e.g. composed vs decomposed accents)
+// hash the same, so a password typed on another device or keyboard still works.
 function derive(password: string, salt: Buffer, p: typeof PARAMS, keyLen: number): Promise<Buffer> {
   const options: ScryptOptions = { N: p.N, r: p.r, p: p.p, maxmem: MAX_MEM };
   return new Promise((resolve, reject) => {
@@ -18,12 +20,18 @@ function derive(password: string, salt: Buffer, p: typeof PARAMS, keyLen: number
   });
 }
 
+/** Hash a new password with a fresh random salt. Output: `scrypt$N$r$p$salt$hash` (base64 parts). */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
   const key = await derive(password, salt, PARAMS, KEY_LEN);
   return ['scrypt', PARAMS.N, PARAMS.r, PARAMS.p, salt.toString('base64'), key.toString('base64')].join('$');
 }
 
+/**
+ * Check a password against a stored hash. Returns false (never throws) for malformed hashes.
+ * Uses the cost parameters stored in the hash itself, so old hashes keep working after PARAMS
+ * is raised; `timingSafeEqual` avoids leaking how many leading bytes matched.
+ */
 export async function verifyPassword(stored: string, password: string): Promise<boolean> {
   const parts = stored.split('$');
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false;

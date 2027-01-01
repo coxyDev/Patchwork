@@ -1,3 +1,4 @@
+/** Top bar: patch name and status, file actions, account controls, and the audio power button. */
 import { useEffect } from 'react';
 import { useAuth } from '../authStore';
 import { savePatch } from '../patchActions';
@@ -23,9 +24,10 @@ export function TopBar({ onOpenLibrary }: TopBarProps) {
   const openDialog = useAuth((s) => s.openDialog);
   const logout = useAuth((s) => s.logout);
 
+  // Guards the New action; opening from the library has its own check.
   const confirmDiscard = () => !dirty || window.confirm('You have unsaved changes. Discard them?');
 
-  // Ctrl/Cmd+S saves.
+  // Ctrl/Cmd+S saves. preventDefault stops the browser's own "save page" dialog.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
@@ -69,6 +71,7 @@ export function TopBar({ onOpenLibrary }: TopBarProps) {
           Library
         </button>
         <button type="button" className="btn" onClick={() => void savePatch()} title="Ctrl+S">
+          {/* Factory presets are read-only, so saving one always creates a new patch of your own (hence the dialog). */}
           {isFactory || !patchId ? 'Save…' : 'Save'}
         </button>
         {patchId && !isFactory && (

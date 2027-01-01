@@ -1,6 +1,9 @@
+/** Small Web Audio utilities shared by the module implementations. */
+
 /** Frequency of C4; a pitch CV of 0 maps here, and +1 is one octave up. */
 export const C4_HZ = 261.6255653005986;
 
+/** Constrain `v` to the range lo..hi. */
 export const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
 /** Smoothly move an AudioParam to a value (avoids zipper noise on knob moves). */
@@ -8,6 +11,7 @@ export function ramp(param: AudioParam, ctx: BaseAudioContext, value: number, ti
   param.setTargetAtTime(value, ctx.currentTime, timeConstant);
 }
 
+/** A node that outputs a fixed value forever. Used to add offsets to, or bias, a control signal. */
 export function constantSource(ctx: BaseAudioContext, value: number): ConstantSourceNode {
   const node = ctx.createConstantSource();
   node.offset.value = value;
@@ -15,6 +19,7 @@ export function constantSource(ctx: BaseAudioContext, value: number): ConstantSo
   return node;
 }
 
+/** A few seconds of white noise, played in a loop (long enough that the repetition is not audible). */
 export function whiteNoiseBuffer(ctx: BaseAudioContext, seconds = 3): AudioBuffer {
   const buffer = ctx.createBuffer(1, Math.floor(ctx.sampleRate * seconds), ctx.sampleRate);
   const data = buffer.getChannelData(0);
@@ -41,7 +46,11 @@ export function pinkNoiseBuffer(ctx: BaseAudioContext, seconds = 3): AudioBuffer
   return buffer;
 }
 
-/** Stereo exponentially-decaying noise burst with a darkening tail. */
+/**
+ * Synthetic reverb: a convolution reverb needs an impulse response, normally a recording of a real room.
+ * We generate one instead of shipping a file: stereo noise that fades out exponentially, with a low-pass
+ * that closes over time so high frequencies die first, as in real rooms.
+ */
 export function reverbImpulse(ctx: BaseAudioContext, seconds: number): AudioBuffer {
   const length = Math.max(1, Math.floor(ctx.sampleRate * seconds));
   const buffer = ctx.createBuffer(2, length, ctx.sampleRate);
@@ -60,6 +69,10 @@ export function reverbImpulse(ctx: BaseAudioContext, seconds: number): AudioBuff
   return buffer;
 }
 
+/**
+ * Transfer curve for a WaveShaper: tanh bends loud peaks smoothly toward +/-1 (warm saturation) instead of
+ * chopping them flat. `Drive` is applied as gain before the shaper.
+ */
 export function softClipCurve(): Float32Array<ArrayBuffer> {
   const n = 2048;
   const curve = new Float32Array(n);
@@ -70,6 +83,7 @@ export function softClipCurve(): Float32Array<ArrayBuffer> {
   return curve;
 }
 
+/** Disconnect, ignoring the error Web Audio throws if the connection is already gone. */
 export function safeDisconnect(node: AudioNode, dest?: AudioNode | AudioParam) {
   try {
     if (dest) node.disconnect(dest as AudioNode);

@@ -1,3 +1,8 @@
+/**
+ * One module on the rack: header (drag to move, x to remove), a body of controls, and its jacks.
+ * The body is the generic knobs-and-selectors panel built from the catalog; a few modules (keyboard,
+ * sequencer, scope) have a custom panel in bodies/.
+ */
 import { memo, useLayoutEffect, useRef } from 'react';
 import { MODULE_DEFS, type ModuleInstance as PatchModule, type PortDef } from '@patchwork/shared';
 import { moduleWidth } from '../lib/layout';
@@ -8,6 +13,10 @@ import { KeyboardBody } from '../bodies/KeyboardBody';
 import { SequencerBody } from '../bodies/SequencerBody';
 import { ScopeBody } from '../bodies/ScopeBody';
 
+/**
+ * A jack. Dragging from it starts a cable (handled by the Canvas); right-click unplugs everything on it.
+ * The data-* attributes are how the Canvas finds the jack under the pointer when a drag is released.
+ */
 function Jack({ moduleId, port, dir }: { moduleId: string; port: PortDef; dir: 'in' | 'out' }) {
   const patching = usePatching();
   const removeCablesAtPort = useSynth((s) => s.removeCablesAtPort);
@@ -35,6 +44,7 @@ function Jack({ moduleId, port, dir }: { moduleId: string; port: PortDef; dir: '
   );
 }
 
+/** Controls generated straight from the catalog: enum params become selectors, the rest become knobs. */
 function GenericBody({ module }: { module: PatchModule }) {
   const setParam = useSynth((s) => s.setParam);
   const def = MODULE_DEFS[module.type];
@@ -57,6 +67,7 @@ function GenericBody({ module }: { module: PatchModule }) {
   );
 }
 
+/** Pick the panel for a module type; anything without a custom panel gets the generic one. */
 function Body({ module }: { module: PatchModule }) {
   switch (module.type) {
     case 'keyboard':
@@ -83,7 +94,8 @@ function ModuleViewImpl({ module }: { module: PatchModule }) {
   const rootRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{ px: number; py: number; x: number; y: number } | null>(null);
 
-  // Measure jack centres once so the cable layer can route to them.
+  // Measure the jack centres (relative to this module) and report them to the Canvas, which draws the cables.
+  // Re-measured when the module's size changes, e.g. a sequencer panel resizing, and cleared when it unmounts.
   useLayoutEffect(() => {
     const root = rootRef.current;
     if (!root) return;
@@ -117,7 +129,8 @@ function ModuleViewImpl({ module }: { module: PatchModule }) {
         className="module__header"
         title={def.description}
         onPointerDown={(e) => {
-          if ((e.target as HTMLElement).closest('button')) return;
+          if ((e.target as HTMLElement).closest('button')) return; // the close button is not a drag handle
+          // Pointer capture keeps the drag tracking even if the pointer outruns the header.
           e.currentTarget.setPointerCapture(e.pointerId);
           dragRef.current = { px: e.clientX, py: e.clientY, x: module.x, y: module.y };
         }}
@@ -153,4 +166,5 @@ function ModuleViewImpl({ module }: { module: PatchModule }) {
   );
 }
 
+// memo: with many modules, dragging or turning one knob should not re-render all the others.
 export const ModuleView = memo(ModuleViewImpl);

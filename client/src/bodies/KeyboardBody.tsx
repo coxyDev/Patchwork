@@ -1,3 +1,8 @@
+/**
+ * On-screen piano plus computer-keyboard playing (A W S E D F T G Y H U J K ... like a piano's home row; Z and X shift
+ * the octave). Notes go straight to the audio engine's keyboard instance, bypassing the patch document, since
+ * a key press is a live performance event, not an edit to be saved.
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { MODULE_DEFS, type ModuleInstance as PatchModule } from '@patchwork/shared';
 import { Knob } from '../components/Knob';
@@ -16,6 +21,7 @@ const WHITE_NOTES: number[] = [];
 for (let s = 0; s <= SPAN; s++) if (!IS_BLACK[s % 12]) WHITE_NOTES.push(s);
 const WHITE_W = 100 / WHITE_NOTES.length;
 
+/** True when focus is in a text field, so typing a patch name does not play notes. */
 function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
@@ -31,13 +37,16 @@ export function KeyboardBody({ module }: { module: PatchModule }) {
   const id = module.id;
   const octave = module.params.octave ?? 0;
 
+  // Held notes live in a ref (so event handlers always see the current set) and are copied into state only to
+  // re-render the highlighted keys.
   const sync = () => setDown(new Set(downRef.current));
 
   const noteOn = useCallback(
     async (note: number) => {
-      if (downRef.current.has(note)) return;
+      if (downRef.current.has(note)) return; // ignore key auto-repeat and duplicate presses
       downRef.current.add(note);
       sync();
+      // Playing a key is a user gesture, so it is allowed to start audio. Convenient: no need to press power first.
       if (useSynth.getState().audio !== 'on') await powerOn();
       getEngine()?.getInstance(id)?.noteOn?.(note);
     },
@@ -75,6 +84,7 @@ export function KeyboardBody({ module }: { module: PatchModule }) {
     };
     window.addEventListener('keydown', onDown);
     window.addEventListener('keyup', onUp);
+    // Releasing on window blur: if you alt-tab while holding a key the keyup never arrives, leaving a note stuck on.
     window.addEventListener('blur', release);
     return () => {
       window.removeEventListener('keydown', onDown);

@@ -1,3 +1,4 @@
+/** Page layout: top bar, module palette, the rack, a status bar, plus the library and sign-in dialogs. */
 import { useEffect, useState } from 'react';
 import { AuthDialog } from './components/AuthDialog';
 import { Canvas } from './components/Canvas';
@@ -5,8 +6,10 @@ import { Library } from './components/Library';
 import { Palette } from './components/Palette';
 import { TopBar } from './components/TopBar';
 import { useAuth } from './authStore';
+import { handleSignInReturn } from './signInReturn';
 import { useSynth } from './store';
 
+/** Brief message at the bottom of the screen (saved, errors). Errors stay longer so they can be read. */
 function Toast() {
   const notice = useSynth((s) => s.notice);
   const [shown, setShown] = useState(false);
@@ -32,8 +35,11 @@ export function App() {
   const modules = useSynth((s) => s.patch.modules.length);
   const authDialogOpen = useAuth((s) => s.dialog !== null);
 
+  // Ask the server who is signed in (via the session cookie) once on load; the top bar shows nothing
+  // account-related until this finishes, to avoid flashing "Sign in" at someone who is already signed in.
+  // Then, if we have just come back from Cognito's login page, say how it went and restore any saved work.
   useEffect(() => {
-    void useAuth.getState().init();
+    void useAuth.getState().init().then(handleSignInReturn);
   }, []);
 
   return (
@@ -43,6 +49,7 @@ export function App() {
         <Palette />
         <main className="stage">
           <Canvas />
+          {/* Browsers only allow audio after a user gesture, so make it obvious why a loaded preset is silent. */}
           {audio !== 'on' && modules > 0 && (
             <div className="stage__banner">Audio is off. Press the power button, or play a key, to start.</div>
           )}
