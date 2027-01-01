@@ -1,0 +1,81 @@
+# Continuous integration: runs on every pull request and every push to main.
+# It never touches AWS and needs no secrets, so it is safe to run on pull requests.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A newer push to the same branch or PR makes the older run pointless, so cancel it.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# Least privilege: the workflow can only read the repository.
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 24 # matches the Dockerfile, so CI tests the runtime that ships
+
+jobs:
+  app:
+    name: App (typecheck, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      # The server tests start a real, throwaway PostgreSQL (embedded-postgres) on port 54329,
+      # so no database service is needed here.
+      - run: npm test
+      - run: npm run build
+
+  infra:
+    name: Infrastructure (typecheck, tests, synth)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: infra
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: infra/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      # Proves the stack still turns into a valid CloudFormation template. Needs no AWS credentials.
+      - run: npx cdk synth --quiet --no-version-reporting
+
+  image:
+    name: Container image builds
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      # Build only (nothing is pushed). Catches Dockerfile and bundling mistakes before a deploy does.
+      - run: docker build --tag patchwork:ci .
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # Production dependencies only, and only high or critical advisories, so the noise stays low.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --omit=dev --audit-level=high
+        working-directory: infra

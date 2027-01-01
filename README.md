@@ -1,5 +1,7 @@
 # Patchwork
 
+[![CI](https://github.com/coxyDev/Patchwork/actions/workflows/ci.yml/badge.svg)](https://github.com/coxyDev/Patchwork/actions/workflows/ci.yml)
+
 A modular synthesiser that runs in the browser. Drag modules onto a rack, patch them together with cables, play the result, and save patches to a database.
 
 ![The Patchwork editor with the Self-Playing Arp preset: oscillator, filter, VCA, delay, reverb and output, driven by a sequencer and an ADSR envelope](docs/images/editor.png)
@@ -233,6 +235,21 @@ Trade-offs: the custom domain is only up while the machine running `cloudflared`
 | `npm test` in `infra/` | Tests for the AWS stack (separate project) |
 
 The screenshots in `docs/images/` are real captures of the running app (the sign-in page is the live Cognito page, with nothing entered).
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on every pull request and every push to `main`. It never touches AWS and needs no secrets. Four jobs run in parallel:
+
+| Job | Runs |
+| --- | --- |
+| App | `npm ci`, typecheck, all tests (the server tests start their own throwaway PostgreSQL), production build |
+| Infrastructure | in `infra/`: `npm ci`, typecheck, tests, and `cdk synth` (proves the stack still produces a valid template; needs no credentials) |
+| Container image | `docker build` of the production image (nothing is pushed) |
+| Dependency audit | `npm audit` on production dependencies, failing only on high or critical advisories |
+
+Dependabot (`.github/dependabot.yml`) opens a weekly pull request for npm (app and infra), GitHub Actions and the base image. Minor and patch updates are grouped, and each pull request runs through the jobs above.
+
+**Deployment is still manual** (`npx cdk deploy`, see *Deploying to AWS*). To make `main` safe, turn on branch protection in the repository settings and require the four CI jobs to pass before merging.
 
 ## Known limits / next steps
 
