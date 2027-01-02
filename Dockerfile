@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build: compile the client and bundle the server -----------------------
-FROM node:24-slim AS build
+FROM node:26-slim AS build
 WORKDIR /app
 
 # Install dependencies first so this layer is cached until a package.json changes.
@@ -18,7 +18,7 @@ COPY client client
 RUN npm run build
 
 # ---- runtime: one small image serving the API and the built client ---------
-FROM node:24-slim
+FROM node:26-slim
 ENV NODE_ENV=production \
     PORT=8080 \
     STATIC_DIR=/app/client/dist \
